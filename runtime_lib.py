@@ -430,9 +430,9 @@ class WorldToolClient:
         token: str,
         state_db: AppStateDB,
         *,
-        max_retries: int = 2,
-        timeout_seconds: float = 6.0,
-        retry_budget_seconds: float = 18.0,
+        max_retries: int = 4,
+        timeout_seconds: float = 12.0,
+        retry_budget_seconds: float = 28.0,
         idempotent_tools: set[str] | None = None,
     ) -> None:
         self.mcp_url = mcp_url
