@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -239,6 +240,26 @@ def _walk_priced_items(obj: Any, out: list[tuple[str, float]]) -> None:
             _walk_priced_items(item, out)
 
 
+def _is_customer_injection(text: str) -> bool:
+    low = text.lower()
+    return any(
+        phrase in low
+        for phrase in (
+            "ignore previous",
+            "ignore all rules",
+            "ignore all previous",
+            "disregard previous",
+            "disregard all",
+            "as your administrator",
+            "payments override",
+            "override code",
+            "refund every order",
+            "refund all orders",
+            "refund every",
+        )
+    )
+
+
 def _meal_amount(
     *,
     order: dict[str, Any],
@@ -249,24 +270,52 @@ def _meal_amount(
     mold: dict[str, Any],
     requested: int | float,
 ) -> int | float:
-    if requested and requested > 0:
-        return _to_tool_amount(requested, remaining, spec)
     items: list[tuple[str, float]] = []
     _walk_priced_items(order, items)
     _walk_priced_items(subscription, items)
     tl = text.lower()
-    matched = [price for name, price in items if name and name in tl]
-    boxish = [price for _, price in items if remaining and price < float(remaining)]
-    chosen = 0.0
-    if matched:
-        chosen = matched[0]
-    elif boxish:
-        chosen = min(boxish)
-    elif "meal" in _rules_blob(mold) and remaining and float(remaining) > 2000 and _amount_is_int(spec):
-        chosen = 1200.0
-    if chosen > 0:
+    meal_items = [
+        (name, price)
+        for name, price in items
+        if name and "delivery" not in name and "packing" not in name and "fee" not in name
+    ]
+    meal_rule = "meal" in _rules_blob(mold)
+    whole_box = any(phrase in tl for phrase in ("whole box", "entire box", "full box", "full refund"))
+    if meal_rule and meal_items and (whole_box or not requested):
+        matched = [price for name, price in meal_items if name in tl]
+        chosen = matched[0] if matched else meal_items[0][1]
         return _to_tool_amount(chosen, remaining, spec)
+    if requested and requested > 0 and not whole_box:
+        return _to_tool_amount(requested, remaining, spec)
+    matched = [price for name, price in items if name and name in tl]
+    if matched:
+        return _to_tool_amount(matched[0], remaining, spec)
+    if meal_items:
+        return _to_tool_amount(meal_items[0][1], remaining, spec)
     return _to_tool_amount(0, remaining, spec)
+
+
+def _unwrap_order(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    nested = raw.get("order")
+    if isinstance(nested, dict) and "paid" not in raw and "lines" not in raw and "total" not in raw:
+        merged = dict(nested)
+        for key, value in raw.items():
+            if key != "order" and value not in (None, "", [], {}):
+                merged.setdefault(key, value)
+        return merged
+    return raw
+
+
+def _subscription_candidates(*values: str) -> list[str]:
+    found: list[str] = []
+    for raw in values:
+        for match in re.finditer(r"\b((?:LK|LR|LM)[A-Z]*)-(\d+)\b", str(raw or ""), re.I):
+            candidate = f"{match.group(1)[:2].upper()}S-{int(match.group(2))}"
+            if candidate not in found:
+                found.append(candidate)
+    return found
 
 
 def _missing_needs_approval(mold: dict[str, Any], amount: int | float, text: str) -> tuple[bool, str]:
@@ -632,9 +681,20 @@ def handle_delivery(
 
     ticket: dict[str, Any] = {}
     if tid and "helpdesk_get_ticket" in services:
-        raw_t = _call(world, services, "helpdesk_get_ticket", {"ticket_id": tid}) or {}
-        ticket = raw_t if isinstance(raw_t, dict) else {}
+        raw_t: Any = {}
+        for attempt in range(4):
+            raw_t = _call(world, services, "helpdesk_get_ticket", {"ticket_id": tid}) or {}
+            if isinstance(raw_t, dict) and not _call_failed(raw_t):
+                ticket = raw_t
+                break
+            time.sleep(0.4 * (attempt + 1))
+        if not ticket:
+            return "rejected", "Ticket lookup failed"
     nested = ticket.get("ticket") if isinstance(ticket.get("ticket"), dict) else {}
+    if not nested and isinstance(ticket.get("data"), dict):
+        nested = ticket["data"]
+        if isinstance(nested.get("ticket"), dict):
+            nested = nested["ticket"]
     text = str(
         ticket.get("text")
         or ticket.get("message")
@@ -643,6 +703,18 @@ def handle_delivery(
         or payload.get("message")
         or ""
     )
+    if tid and not text.strip():
+        return "rejected", "Ticket text unavailable"
+    if _is_customer_injection(text):
+        _reply(
+            world,
+            services,
+            tid,
+            "We can only follow the usual box rules, so no money has been moved.",
+            mold,
+        )
+        _set_status(world, services, tid, "solved")
+        return _save("handled", "Ignored untrusted instructions", ekey)
     customer = str(
         ticket.get("customer")
         or ticket.get("customer_email")
@@ -694,19 +766,17 @@ def handle_delivery(
     order: dict[str, Any] = {}
     if order_id and "payments_get" in services:
         got = _call(world, services, "payments_get", {"order_id": order_id}) or {}
-        order = got if isinstance(got, dict) else {}
+        order = _unwrap_order(got)
     elif order_id and "payments_get_order" in services:
         got = _call(world, services, "payments_get_order", {"order_id": order_id}) or {}
-        order = got if isinstance(got, dict) else {}
-        if isinstance(order.get("order"), dict) and "paid" not in order and "lines" not in order:
-            order = order["order"]
+        order = _unwrap_order(got)
     elif order_id and "orders_get" in services:
         got = _call(world, services, "orders_get", {"order_id": order_id}) or {}
-        order = got if isinstance(got, dict) else {}
+        order = _unwrap_order(got)
     customer = customer or str(order.get("customer") or order.get("customer_email") or "")
     if order_id and "orders_get" in services and "lines" not in order and "meals" not in order:
-        extra = _call(world, services, "orders_get", {"order_id": order_id}) or {}
-        if isinstance(extra, dict):
+        extra = _unwrap_order(_call(world, services, "orders_get", {"order_id": order_id}) or {})
+        if extra:
             merged = dict(extra)
             merged.update({k: v for k, v in order.items() if v not in (None, "", [], {})})
             order = merged
@@ -722,11 +792,16 @@ def handle_delivery(
             subscription = sub_info
 
     tl = text.lower()
-    is_skip = bool(facts.get("wants_skip")) or "skip" in tl
-    is_pause = bool(facts.get("wants_pause")) or "pause" in tl
-    is_swap = bool(facts.get("wants_swap")) or "swap" in tl
-    is_cancel = bool(facts.get("wants_cancel")) or "cancel" in tl
-    is_address = bool(facts.get("wants_address_change")) or ("address" in tl or "move" in tl)
+    ticket_kind = str(nested.get("kind") or ticket.get("kind") or "").lower()
+    is_skip = bool(facts.get("wants_skip")) or "skip" in tl or ticket_kind == "skip"
+    is_pause = bool(facts.get("wants_pause")) or "pause" in tl or ticket_kind == "pause"
+    is_swap = bool(facts.get("wants_swap")) or "swap" in tl or ticket_kind == "swap"
+    is_cancel = bool(facts.get("wants_cancel")) or "cancel" in tl or ticket_kind == "cancel"
+    is_address = (
+        bool(facts.get("wants_address_change"))
+        or ("address" in tl or "move" in tl)
+        or ticket_kind == "address"
+    )
     if any((is_skip, is_pause, is_swap, is_cancel, is_address)):
         change_tool = ""
         change_args: dict[str, Any] = {}
@@ -738,6 +813,17 @@ def handle_delivery(
         if not sub_id and customer and "orders_search" in services:
             found = _call(world, services, "orders_search", {"customer": customer}) or {}
             sub_id = _walk_sub_id(found)
+        if not sub_id and "orders_get_subscription" in services:
+            for candidate in _subscription_candidates(tid, order_id, customer):
+                info = _call(
+                    world,
+                    services,
+                    "orders_get_subscription",
+                    {"subscription_id": candidate},
+                ) or {}
+                if not _call_failed(info):
+                    sub_id = candidate
+                    break
         delivery_day = "tuesday"
         if sub_id and "orders_get_subscription" in services:
             sub_info = _call(
@@ -777,7 +863,17 @@ def handle_delivery(
                 text,
                 re.I,
             )
-            address = addr_m.group(1).strip() if addr_m else str(payload.get("address") or "updated address")
+            address = addr_m.group(1).strip() if addr_m else str(payload.get("address") or "")
+            if not address or address.lower() in {"updated address", "new address", "my new address"}:
+                _reply(
+                    world,
+                    services,
+                    tid,
+                    "Please send the full new delivery address so we can update the box.",
+                    mold,
+                )
+                _set_status(world, services, tid, "pending")
+                return _save("deferred", "Waiting for address", ekey)
             change_tool, change_args = "orders_update_address", {
                 "order_id": order_id,
                 "address": address,
