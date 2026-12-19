@@ -1,21 +1,19 @@
-```markdown
 # PLAN.md
 
 ## 1. Untrusted Text Extraction
-- Use `runtime_lib.extract_untrusted_facts(text, schema_hint)` for all user messages (e.g., photo presence, claimed missing items/prices, allergen notes). NEVER use hand-rolled regex.
+- Use **exclusively** `runtime_lib.extract_untrusted_facts(text, schema_hint)` for all customer message parsing (e.g., missing items, spoiled items, photos, subscriptions, changes). Never use custom regexes.
 
-## 2. Deterministic Logic & Math
-- **Dates & Times**: Calculate cutoffs using Python `datetime` and `days_since`. Cutoffs: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 12:00, Saturday boxes Thursday 18:00.
-- **Caps & Amounts**: Use integer cents. Refund/credit amounts: `min(requested_amount, remaining_balance)`.
-- **Precedence**: Evaluate rules in defined precedence order (R1 to R8).
-- **Allergens**: Cross-check subscription allergens before swapping or packing.
+## 2. Deterministic Calculations & Units
+- **Currency & Math**: All money in minor units (`integer` cents). Use `payments_get` for order totals/remaining/paid. Cap refunds/credits via `min(requested_amount, remaining)`.
+- **Thresholds & Precedence**: Apply rules in strict precedence order (R1 to R8). Guardrails: `approval_limit` = 20.0 (2000 cents); if amount > limit (or no limit with `teamchat_request_approval` exposed), route through `teamchat_request_approval`.
+- **Cutoffs (R5)**: Compare request timestamp against kitchen cutoffs retrieved via `kitchen_get_cutoffs()`.
 
-## 3. Idempotency, State & Retries
-- Generate keys: `idempotency_key = runtime_lib.make_idempotency_key("action_name", entity_id, salt)`
-- Use `state_db` to track ticket processing state and avoid duplicate actions.
-- Wrap all tool calls in retry blocks handling 503 errors and transient network exceptions.
+## 3. Idempotency, State DB & Retries
+- Generate keys via `make_idempotency_key(*parts)`.
+- Deduplicate incoming events using `state_db` tracking (keyed on `ticket_id`, `approval_id`, or `order_id+amount`).
+- Wrap all external tool calls in retry logic handling 503/transient errors with exponential back-off.
 
-## 4. Order Lookup & Gating
-- Direct Lookup: Use `payments_get(order_id)` or `orders_get(order_id)` when `order_id` is present on the ticket. NEVER gate a known `order_id` behind search tools (`helpdesk_search` / `orders_search`).
-- **Approvals**: Gate refunds/credits behind `teamchat_request_approval`. Use `approval_limit` ($20.00 / 2000 cents, strictly greater) and `approval_channel` (`accounts` or `#office-orders` if `office-` prefix).
-```
+## 4. Order Lookup & Execution Flow
+- **Direct Lookup**: When `order_id` is present in ticket/event, call `payments_get(order_id)` or `orders_get(order_id)` **directly**. NEVER gate known `order_id` behind `helpdesk_search` or `orders_search`. Only search when `order_id` is missing.
+- **Delivery Kinds**: Handle `ticket.created`, `approval.decided`, `refund.settled`, and `schedule.packing_report`.
+- **Approvals**: Gate positive refunds/credits behind `teamchat_request_approval` using `approval_limit` (strictly greater check).
