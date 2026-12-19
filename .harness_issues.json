@@ -1,0 +1,11 @@
+[
+  {
+    "number": 1,
+    "title": "new_product: larkspur-pantry-01a28f38-0c68-768d-bd0d-07a0f3282335 v1",
+    "body": "Customers write to us to skip, pause, cancel, change addresses, swap meals and complain about missing or spoiled items. Build a box desk that handles these tickets end to end in our systems and keeps the kitchen and accounts right. Talk to the team.",
+    "run_id": "01a28f38-0c68-768d-bd0d-07a0f3282335",
+    "order_id": "larkspur-order-1",
+    "created_at_utc": "2026-12-19T16:58:48.457848+00:00",
+    "remote_url": "https://github.com/trp2-harness-factory/larkspur-pantry-01a28f38-0c68-768d-bd0d-07a0f3282335/issues/1"
+  }
+]
