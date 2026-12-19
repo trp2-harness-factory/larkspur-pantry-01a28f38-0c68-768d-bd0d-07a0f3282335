@@ -24,16 +24,16 @@ DELIVERY_TIMEOUT_SECONDS = float(os.environ.get("APP_DELIVERY_TIMEOUT_SECONDS", 
 WORLD_RETRY_BUDGET_SECONDS = float(
     os.environ.get(
         "APP_WORLD_RETRY_BUDGET_SECONDS",
-        str(max(12.0, min(28.0, DELIVERY_TIMEOUT_SECONDS * 0.5))),
+        str(max(4.0, min(12.0, DELIVERY_TIMEOUT_SECONDS * 0.22))),
     )
 )
 WORLD_TIMEOUT_SECONDS = float(
     os.environ.get(
         "APP_WORLD_TIMEOUT_SECONDS",
-        str(min(15.0, max(8.0, DELIVERY_TIMEOUT_SECONDS * 0.22))),
+        str(min(3.5, max(1.5, DELIVERY_TIMEOUT_SECONDS * 0.06))),
     )
 )
-WORLD_MAX_RETRIES = int(os.environ.get("APP_WORLD_MAX_RETRIES", "4"))
+WORLD_MAX_RETRIES = int(os.environ.get("APP_WORLD_MAX_RETRIES", "1"))
 IDEMPOTENT_TOOLS = {
     str(s.get("tool_name"))
     for s in (MOLD.get("services") or [])

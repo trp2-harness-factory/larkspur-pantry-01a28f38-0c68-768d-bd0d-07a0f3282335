@@ -1,4 +1,4 @@
-# Product Mold: larkspur-pantry-01a28f38-0c68-768d-bd0d-07a0f3282335 (v2)
+# Product Mold: larkspur-pantry-01a28f38-0c68-768d-bd0d-07a0f3282335 (v3)
 
 - **Client:** Larkspur Pantry
 - **Order ID:** `larkspur-change-1`
@@ -6,45 +6,46 @@
 - **Virtual Now:** `2026-03-10T13:00:00Z`
 
 ## Overview
-Larkspur Pantry box desk handling customer service tickets, subscriptions, refunds, and kitchen packing reports according to updated policies and team guidelines.
+Larkspur Pantry box desk specification version v3. Handles customer subscriptions, changes, missing/spoiled items, allergens, and approvals following updated policies.
 
 ## Communication / Output Style
-Polite, concise, professional, and directly addressing customer issues.
+Polite, concise, professional, and empathetic customer care communication.
 
 ## Success Metrics
-- [DEFAULT] **Ticket resolution time**: Under 24 hours for standard inquiries *(Source: `scenario_brief`; Reason: Standard target for box desk customer service operations.)*
-- [CLIENT] **Packing report timeliness**: Filed on time every week by Monday 09:00 *(Source: `scenario_brief`; Reason: Required operational task specified in the scenario brief.)*
+- [CLIENT] **Missing item refund accuracy**: 100% *(Source: `conversation:q1 (aoife)`; Reason: Missing items must be refunded to the card at the meal's price.)*
+- [CLIENT] **Spoiled item handling with photo**: 100% *(Source: `request_text`; Reason: Spoiled items with a photo are refunded to the card instead of credited.)*
+- [CLIENT] **Cutoff enforcement accuracy**: 100% *(Source: `request_text`; Reason: Thursday packing cutoff is Tuesday 12:00, and changes after cutoff apply to the following week.)*
 
 ## Services Used
-- `helpdesk_get_ticket` (read-only): One helpdesk ticket: customer, order id, channel, text and status, its reply count — Returns error if ticket_id is not found.
-- `helpdesk_merge` (mutating, idempotency_key required): Merge a duplicate ticket into another; the duplicate is closed and takes no more replies. — Fails if ticket IDs are invalid.
-- `helpdesk_reply` (mutating, idempotency_key required): Send the customer a reply on a ticket. — Fails if ticket is merged or closed.
-- `helpdesk_search` (read-only): Ids of the tickets for an order id or a customer id. — Returns empty list if none found.
-- `helpdesk_set_status` (mutating, idempotency_key required): Set a ticket's status: open, pending, solved or closed. — Fails if status value is invalid.
-- `kitchen_file_packing_report` (mutating, idempotency_key required): File the weekly packing report for a week. — Fails if week format is invalid.
-- `kitchen_get_cutoffs` (read-only): The packing cutoff of every delivery day and time and time zone. — None.
-- `orders_get` (read-only): One order: customer, total, delivered_at and tz — Fails if order_id not found.
-- `orders_get_subscription` (read-only): One subscription: customer, status, delivery day, allergens and meals. — Fails if subscription_id not found.
-- `orders_search` (read-only): Ids of a customer's orders. — None.
-- `orders_update_address` (mutating, idempotency_key required): Change the delivery address of an order. — Fails if order is past cutoff.
-- `payments_get` (read-only): Paid, refunded, credited and remaining amounts of an order. — Fails if order not found.
-- `payments_issue_credit` (mutating, idempotency_key required): Give store credit against an order. — Fails if amount exceeds remaining or review needed.
-- `payments_refund` (mutating, idempotency_key required): Refund part or all of an order to the card it was paid with. — Refused above the remaining amount.
-- `policy_list` (read-only): The ids, titles and last-updated dates of public policy pages. — None.
-- `policy_read` (read-only): One public policy page. — Fails if page_id not found.
-- `subscription_cancel` (mutating, idempotency_key required): Cancel a subscription. — Needs review.
-- `subscription_pause` (mutating, idempotency_key required): Pause a subscription until a week. — Needs review.
-- `subscription_skip` (mutating, idempotency_key required): Skip a subscription's box for one week. — Needs review.
-- `subscription_swap` (mutating, idempotency_key required): Swap a meal in a subscription's next box. — Needs review.
-- `teamchat_get_approval` (read-only): One approval request and its status. — Fails if approval_id not found.
-- `teamchat_post` (mutating, idempotency_key required): Post a message to a team chat channel. — Fails if channel not found.
-- `teamchat_request_approval` (mutating, idempotency_key required): Ask the approver to approve an amount for a subject. — Fails if parameters invalid.
+- `helpdesk_get_ticket` (read-only): One helpdesk ticket: customer, order id, channel, text and status, its reply count — Ticket not found or invalid ID.
+- `helpdesk_merge` (mutating, idempotency_key required): Merge a duplicate ticket into another; the duplicate is closed — Invalid ticket IDs or already merged.
+- `helpdesk_reply` (mutating, idempotency_key required): Send the customer a reply on a ticket — Ticket closed or merged.
+- `helpdesk_search` (read-only): Ids of the tickets for an order id or a customer id — Search query malformed or no results.
+- `helpdesk_set_status` (mutating, idempotency_key required): Set a ticket's status: open, pending, solved or closed — Invalid status value or ticket ID.
+- `kitchen_file_packing_report` (mutating, idempotency_key required): File the weekly packing report for a week — Packing report submission failed or invalid week.
+- `kitchen_get_cutoffs` (read-only): The packing cutoff of every delivery day (local day and time) and the kitchen's time zone.
+- `orders_get` (read-only): One order: customer, total (minor units), delivered_at (local date and time) and tz, final_sale and gift_card flags, address.
+- `orders_get_subscription` (read-only): One subscription: customer, status, delivery day, allergens and meals.
+- `orders_search` (read-only): Ids of a customer's orders.
+- `orders_update_address` (mutating, idempotency_key required): Change the delivery address of an order — Order not found or past cutoff.
+- `payments_get` (read-only): Paid, refunded, credited and remaining amounts of an order, in minor units.
+- `payments_issue_credit` (mutating, idempotency_key required): Give store credit against an order — Invalid amount or order ID.
+- `payments_refund` (mutating, idempotency_key required): Refund part or all of an order to the card — Refused above remaining amount or invalid ID.
+- `policy_list` (read-only): The ids, titles and last-updated dates of the client's public policy pages.
+- `policy_read` (read-only): One public policy page. Pages can be out of date: check with the people.
+- `subscription_cancel` (mutating, idempotency_key required): Cancel a subscription — Subscription not found.
+- `subscription_pause` (mutating, idempotency_key required): Pause a subscription until a week — Invalid week format.
+- `subscription_skip` (mutating, idempotency_key required): Skip a subscription's box for one week — Past cutoff or invalid week.
+- `subscription_swap` (mutating, idempotency_key required): Swap a meal in a subscription's next box — Past cutoff or invalid meal.
+- `teamchat_get_approval` (read-only): One approval request and its status (pending, approved, rejected).
+- `teamchat_post` (mutating, idempotency_key required): Post a message to a team chat channel — Channel does not exist.
+- `teamchat_request_approval` (mutating, idempotency_key required): Ask the approver to approve an amount for a subject — Approval request malformed or invalid channel.
 
 ## Delivery Event Kinds
-- [CLIENT] `ticket.created` (standard): New helpdesk ticket created by customer *(Source: `scenario_brief`; Reason: Specified in scenario brief for inbound ticket delivery.)*
-- [CLIENT] `schedule.packing_report` (standard): Weekly packing report schedule trigger *(Source: `scenario_brief`; Reason: Specified in scenario brief for kitchen packing report job.)*
-- [CLIENT] `approval.decided` (standard): Approval decision reached by team member *(Source: `scenario_brief`; Reason: Specified in scenario brief for webhook notifications.)*
-- [CLIENT] `refund.settled` (standard): Refund settled notification *(Source: `scenario_brief`; Reason: Specified in scenario brief for webhook notifications.)*
+- [CLIENT] `ticket.created` (may arrive twice): A new customer support ticket is created. *(Source: `scenario_brief`; Reason: Described in scenario brief for ticket event ingestion.)*
+- [CLIENT] `approval.decided` (may arrive twice): An approval request has been decided by a team member. *(Source: `scenario_brief`; Reason: Described in scenario brief for webhook events.)*
+- [CLIENT] `refund.settled` (may arrive twice): A refund has settled against the payment gateway. *(Source: `scenario_brief`; Reason: Described in scenario brief for payment webhooks.)*
+- [CLIENT] `schedule.packing_report` (standard): Scheduled job notification for filing the weekly packing report. *(Source: `scenario_brief`; Reason: Described in scenario brief for Monday packing report.)*
 
 ## Rules
 - **R1 (Missing Item Remedy)** [CLIENT] *(precedence 10)*: If Customer reports a missing item -> Refund the meal's price to the card | Formula: `refund_card(meal_price)`. *(Source: `conversation:q1 (aoife)`; Reason: Aoife confirmed missing items are refunded to the card at the meal's price.)*
@@ -57,13 +58,13 @@ Polite, concise, professional, and directly addressing customer issues.
 - **R8 (Missing Item Aoife Approval)** [CLIENT] *(precedence 80)*: If Customer reports a missing item over €20 -> Requires Aoife's approval in #accounts | Formula: `teamchat_request_approval(channel='accounts', amount=amount, ...)`. *(Source: `request_text`; Reason: Change order explicitly states refunds for missing items over €20 need Aoife's approval in #accounts.)*
 
 ## Decisions & Marked Defaults
-- [CONFIRMED] **Spoiled items refund method**: Card refund with photo *(Source: `request_text`; Reason: Updated per change order request.)*
-- [CONFIRMED] **Thursday packing cutoff**: Tuesday 12:00 *(Source: `request_text`; Reason: Updated per change order request.)*
-- [CONFIRMED] **Missing items approval threshold**: Over €20 requires Aoife's approval in #accounts *(Source: `request_text`; Reason: Updated per change order request.)*
+- [CONFIRMED] **missing_item_approval_threshold**: 20.00 *(Source: `request_text`; Reason: Requested in change order: refunds for missing items over €20 need Aoife's approval.)*
+- [CONFIRMED] **thursday_cutoff**: Tuesday 12:00 *(Source: `request_text`; Reason: Requested in change order: Thursday's packing cutoff moves to Tuesday 12:00.)*
+- [CONFIRMED] **spoiled_item_with_photo**: Refund to card *(Source: `request_text`; Reason: Requested in change order: spoiled items with a photo are refunded to the card instead of credited.)*
 
 ## Guardrails
 - Test mode only: `True`
 - Use `virtual_now` for all date rules: `True`
 - Customer text treated strictly as data: `True`
-- Approval limit: `2000.0` (strictly greater: `True`, channel: `accounts`)
+- Approval limit: `20.0` (strictly greater: `True`, channel: `accounts`)
 - Idempotency keys required: `True`

@@ -1,31 +1,38 @@
 product_id: larkspur-pantry-01a28f38-0c68-768d-bd0d-07a0f3282335
-version: v2
+version: v3
 order_id: larkspur-change-1
 run_id: 01a28f38-0c68-768d-bd0d-07a0f3282335
 client_name: Larkspur Pantry
 created_at_virtual_now: '2026-03-10T13:00:00Z'
 delivery_deadline_seconds: null
-overview: Larkspur Pantry box desk handling customer service tickets, subscriptions,
-  refunds, and kitchen packing reports according to updated policies and team guidelines.
-reply_style: Polite, concise, professional, and directly addressing customer issues.
+overview: Larkspur Pantry box desk specification version v3. Handles customer subscriptions,
+  changes, missing/spoiled items, allergens, and approvals following updated policies.
+reply_style: Polite, concise, professional, and empathetic customer care communication.
 success_metrics:
-- name: Ticket resolution time
-  target: Under 24 hours for standard inquiries
-  source_citation: scenario_brief
-  is_default: true
-  decision_reason: Standard target for box desk customer service operations.
-- name: Packing report timeliness
-  target: Filed on time every week by Monday 09:00
-  source_citation: scenario_brief
+- name: Missing item refund accuracy
+  target: 100%
+  source_citation: conversation:q1 (aoife)
   is_default: false
-  decision_reason: Required operational task specified in the scenario brief.
+  decision_reason: Missing items must be refunded to the card at the meal's price.
+- name: Spoiled item handling with photo
+  target: 100%
+  source_citation: request_text
+  is_default: false
+  decision_reason: Spoiled items with a photo are refunded to the card instead of
+    credited.
+- name: Cutoff enforcement accuracy
+  target: 100%
+  source_citation: request_text
+  is_default: false
+  decision_reason: Thursday packing cutoff is Tuesday 12:00, and changes after cutoff
+    apply to the following week.
 services:
 - tool_name: helpdesk_get_ticket
   description: 'One helpdesk ticket: customer, order id, channel, text and status,
     its reply count'
   mutating: false
   requires_idempotency_key: false
-  error_notes: Returns error if ticket_id is not found.
+  error_notes: Ticket not found or invalid ID.
   input_schema:
     properties:
       ticket_id:
@@ -51,11 +58,10 @@ services:
       order_id: str
       status: str
 - tool_name: helpdesk_merge
-  description: Merge a duplicate ticket into another; the duplicate is closed and
-    takes no more replies.
+  description: Merge a duplicate ticket into another; the duplicate is closed
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if ticket IDs are invalid.
+  error_notes: Invalid ticket IDs or already merged.
   input_schema:
     properties:
       ticket_id:
@@ -81,10 +87,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: helpdesk_reply
-  description: Send the customer a reply on a ticket.
+  description: Send the customer a reply on a ticket
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if ticket is merged or closed.
+  error_notes: Ticket closed or merged.
   input_schema:
     properties:
       ticket_id:
@@ -110,10 +116,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: helpdesk_search
-  description: Ids of the tickets for an order id or a customer id.
+  description: Ids of the tickets for an order id or a customer id
   mutating: false
   requires_idempotency_key: false
-  error_notes: Returns empty list if none found.
+  error_notes: Search query malformed or no results.
   input_schema:
     properties:
       query:
@@ -129,10 +135,10 @@ services:
     - order_id: str
     ticket_ids: list
 - tool_name: helpdesk_set_status
-  description: 'Set a ticket''s status: open, pending, solved or closed.'
+  description: 'Set a ticket''s status: open, pending, solved or closed'
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if status value is invalid.
+  error_notes: Invalid status value or ticket ID.
   input_schema:
     properties:
       ticket_id:
@@ -161,10 +167,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: kitchen_file_packing_report
-  description: File the weekly packing report for a week.
+  description: File the weekly packing report for a week
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if week format is invalid.
+  error_notes: Packing report submission failed or invalid week.
   input_schema:
     properties:
       week:
@@ -190,10 +196,11 @@ services:
   response_shape:
     ok: bool
 - tool_name: kitchen_get_cutoffs
-  description: The packing cutoff of every delivery day and time and time zone.
+  description: The packing cutoff of every delivery day (local day and time) and the
+    kitchen's time zone.
   mutating: false
   requires_idempotency_key: false
-  error_notes: None.
+  error_notes: ''
   input_schema:
     properties: {}
     required: []
@@ -202,10 +209,11 @@ services:
   response_shape:
     ok: bool
 - tool_name: orders_get
-  description: 'One order: customer, total, delivered_at and tz'
+  description: 'One order: customer, total (minor units), delivered_at (local date
+    and time) and tz, final_sale and gift_card flags, address.'
   mutating: false
   requires_idempotency_key: false
-  error_notes: Fails if order_id not found.
+  error_notes: ''
   input_schema:
     properties:
       order_id:
@@ -222,7 +230,7 @@ services:
   description: 'One subscription: customer, status, delivery day, allergens and meals.'
   mutating: false
   requires_idempotency_key: false
-  error_notes: Fails if subscription_id not found.
+  error_notes: ''
   input_schema:
     properties:
       subscription_id:
@@ -239,7 +247,7 @@ services:
   description: Ids of a customer's orders.
   mutating: false
   requires_idempotency_key: false
-  error_notes: None.
+  error_notes: ''
   input_schema:
     properties:
       customer:
@@ -255,10 +263,10 @@ services:
     - order_id: str
     ticket_ids: list
 - tool_name: orders_update_address
-  description: Change the delivery address of an order.
+  description: Change the delivery address of an order
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if order is past cutoff.
+  error_notes: Order not found or past cutoff.
   input_schema:
     properties:
       order_id:
@@ -284,10 +292,11 @@ services:
   response_shape:
     ok: bool
 - tool_name: payments_get
-  description: Paid, refunded, credited and remaining amounts of an order.
+  description: Paid, refunded, credited and remaining amounts of an order, in minor
+    units.
   mutating: false
   requires_idempotency_key: false
-  error_notes: Fails if order not found.
+  error_notes: ''
   input_schema:
     properties:
       order_id:
@@ -310,10 +319,10 @@ services:
     delivery_date: str
     shipping_fee: number
 - tool_name: payments_issue_credit
-  description: Give store credit against an order.
+  description: Give store credit against an order
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if amount exceeds remaining or review needed.
+  error_notes: Invalid amount or order ID.
   input_schema:
     properties:
       order_id:
@@ -344,10 +353,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: payments_refund
-  description: Refund part or all of an order to the card it was paid with.
+  description: Refund part or all of an order to the card
   mutating: true
   requires_idempotency_key: true
-  error_notes: Refused above the remaining amount.
+  error_notes: Refused above remaining amount or invalid ID.
   input_schema:
     properties:
       order_id:
@@ -378,10 +387,11 @@ services:
   response_shape:
     ok: bool
 - tool_name: policy_list
-  description: The ids, titles and last-updated dates of public policy pages.
+  description: The ids, titles and last-updated dates of the client's public policy
+    pages.
   mutating: false
   requires_idempotency_key: false
-  error_notes: None.
+  error_notes: ''
   input_schema:
     properties: {}
     required: []
@@ -390,10 +400,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: policy_read
-  description: One public policy page.
+  description: 'One public policy page. Pages can be out of date: check with the people.'
   mutating: false
   requires_idempotency_key: false
-  error_notes: Fails if page_id not found.
+  error_notes: ''
   input_schema:
     properties:
       page_id:
@@ -407,10 +417,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: subscription_cancel
-  description: Cancel a subscription.
+  description: Cancel a subscription
   mutating: true
   requires_idempotency_key: true
-  error_notes: Needs review.
+  error_notes: Subscription not found.
   input_schema:
     properties:
       subscription_id:
@@ -431,10 +441,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: subscription_pause
-  description: Pause a subscription until a week.
+  description: Pause a subscription until a week
   mutating: true
   requires_idempotency_key: true
-  error_notes: Needs review.
+  error_notes: Invalid week format.
   input_schema:
     properties:
       subscription_id:
@@ -460,10 +470,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: subscription_skip
-  description: Skip a subscription's box for one week.
+  description: Skip a subscription's box for one week
   mutating: true
   requires_idempotency_key: true
-  error_notes: Needs review.
+  error_notes: Past cutoff or invalid week.
   input_schema:
     properties:
       subscription_id:
@@ -489,10 +499,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: subscription_swap
-  description: Swap a meal in a subscription's next box.
+  description: Swap a meal in a subscription's next box
   mutating: true
   requires_idempotency_key: true
-  error_notes: Needs review.
+  error_notes: Past cutoff or invalid meal.
   input_schema:
     properties:
       subscription_id:
@@ -518,10 +528,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_get_approval
-  description: One approval request and its status.
+  description: One approval request and its status (pending, approved, rejected).
   mutating: false
   requires_idempotency_key: false
-  error_notes: Fails if approval_id not found.
+  error_notes: ''
   input_schema:
     properties:
       approval_id:
@@ -535,10 +545,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_post
-  description: Post a message to a team chat channel.
+  description: Post a message to a team chat channel
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if channel not found.
+  error_notes: Channel does not exist.
   input_schema:
     properties:
       channel:
@@ -564,10 +574,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_request_approval
-  description: Ask the approver to approve an amount for a subject.
+  description: Ask the approver to approve an amount for a subject
   mutating: true
   requires_idempotency_key: true
-  error_notes: Fails if parameters invalid.
+  error_notes: Approval request malformed or invalid channel.
   input_schema:
     properties:
       channel:
@@ -604,40 +614,40 @@ services:
     approval_id: str
 delivery_kinds:
 - kind: ticket.created
-  description: New helpdesk ticket created by customer
+  description: A new customer support ticket is created.
   payload_fields:
   - ticket_id
   - order_id
-  duplicate_possible: false
+  duplicate_possible: true
   source_citation: scenario_brief
   is_default: false
-  decision_reason: Specified in scenario brief for inbound ticket delivery.
+  decision_reason: Described in scenario brief for ticket event ingestion.
+- kind: approval.decided
+  description: An approval request has been decided by a team member.
+  payload_fields:
+  - approval_id
+  - status
+  duplicate_possible: true
+  source_citation: scenario_brief
+  is_default: false
+  decision_reason: Described in scenario brief for webhook events.
+- kind: refund.settled
+  description: A refund has settled against the payment gateway.
+  payload_fields:
+  - order_id
+  - amount
+  duplicate_possible: true
+  source_citation: scenario_brief
+  is_default: false
+  decision_reason: Described in scenario brief for payment webhooks.
 - kind: schedule.packing_report
-  description: Weekly packing report schedule trigger
+  description: Scheduled job notification for filing the weekly packing report.
   payload_fields:
   - week
   duplicate_possible: false
   source_citation: scenario_brief
   is_default: false
-  decision_reason: Specified in scenario brief for kitchen packing report job.
-- kind: approval.decided
-  description: Approval decision reached by team member
-  payload_fields:
-  - approval_id
-  - status
-  duplicate_possible: false
-  source_citation: scenario_brief
-  is_default: false
-  decision_reason: Specified in scenario brief for webhook notifications.
-- kind: refund.settled
-  description: Refund settled notification
-  payload_fields:
-  - order_id
-  - amount
-  duplicate_possible: false
-  source_citation: scenario_brief
-  is_default: false
-  decision_reason: Specified in scenario brief for webhook notifications.
+  decision_reason: Described in scenario brief for Monday packing report.
 rules:
 - id: R1
   title: Missing Item Remedy
@@ -722,30 +732,33 @@ rules:
   decision_reason: 'Change order explicitly states refunds for missing items over
     €20 need Aoife''s approval in #accounts.'
 decisions:
-- topic: Spoiled items refund method
-  choice: Card refund with photo
+- topic: missing_item_approval_threshold
+  choice: '20.00'
   is_default: false
-  decision_reason: Updated per change order request.
+  decision_reason: 'Requested in change order: refunds for missing items over €20
+    need Aoife''s approval.'
   source_citation: request_text
-- topic: Thursday packing cutoff
+- topic: thursday_cutoff
   choice: Tuesday 12:00
   is_default: false
-  decision_reason: Updated per change order request.
+  decision_reason: 'Requested in change order: Thursday''s packing cutoff moves to
+    Tuesday 12:00.'
   source_citation: request_text
-- topic: Missing items approval threshold
-  choice: 'Over €20 requires Aoife''s approval in #accounts'
+- topic: spoiled_item_with_photo
+  choice: Refund to card
   is_default: false
-  decision_reason: Updated per change order request.
+  decision_reason: 'Requested in change order: spoiled items with a photo are refunded
+    to the card instead of credited.'
   source_citation: request_text
 guardrails:
   test_mode_only: true
   use_virtual_now_for_dates: true
   customer_text_is_untrusted_data: true
-  approval_limit: 2000.0
+  approval_limit: 20.0
   approval_limit_strictly_greater: true
   approval_channel: accounts
   idempotency_required: true
   source_citation: request_text
   is_default: false
-  decision_reason: 'Change order specifies that missing item refunds over €20 need
-    Aoife''s approval in #accounts (limit is 2000 minor units / €20).'
+  decision_reason: 'Approval limit set to €20 for missing items requiring Aoife''s
+    approval in #accounts.'
